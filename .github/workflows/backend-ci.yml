@@ -1,8 +1,22 @@
 # Robotens namn. Syns på GitHub vid din PR.
 name: Backend CI
 
-# NÄR? Vakna när någon gör en Pull Request.
-on: [pull_request]
+# NÄR? Vakna när någon gör en Pull Request ...
+on:
+  pull_request:
+    # ... men BARA om något av detta har ändrats:
+    paths:
+      # Allt i mappen backend (** = alla filer och undermappar).
+      - "backend/**"
+      # Robotens egen fil. Ändrar vi roboten, ska den testa sig själv.
+      - ".github/workflows/backend-ci.yml"
+
+# Bara EN körning åt gången per branch.
+concurrency:
+  # "Gruppen": backend + namnet på branchen.
+  group: backend-${{ github.ref }}
+  # Ny push? Avbryt den gamla körningen som pågår.
+  cancel-in-progress: true
 
 # Listan med jobb.
 jobs:
