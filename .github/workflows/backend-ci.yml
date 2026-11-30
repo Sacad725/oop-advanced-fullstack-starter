@@ -31,8 +31,15 @@ jobs:
       # Steg 3: Ladda ner paketen som projektet behöver (NuGet).
       - run: dotnet restore
 
-      # Steg 4: Bygg koden. --no-restore = paketen finns redan.
+      # Steg 4: Kolla formateringen (mellanslag, indrag).
+      # --verify-no-changes = kolla bara, ändra inget. Rött = fel format.
+      # Fixa på din dator med: dotnet format
+      # Ligger före build, för det går snabbt.
+      - name: Check formatting
+        run: dotnet format --verify-no-changes --no-restore
+
+      # Steg 5: Bygg koden. --no-restore = paketen finns redan.
       - run: dotnet build --no-restore
 
-      # Steg 5: Kör testerna. --no-build = koden är redan byggd.
+      # Steg 6: Kör testerna. --no-build = koden är redan byggd.
       - run: dotnet test --no-build
