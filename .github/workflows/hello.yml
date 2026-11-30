@@ -1,0 +1,28 @@
+# Robotens namn. Syns på GitHub.
+name: Hello CI
+
+# NÄR? Vakna när någon gör en Pull Request.
+on: [pull_request]
+
+# Listan med jobb.
+jobs:
+  # Jobbets namn.
+  hello:
+    # VAR? På en ny, tom Linux-dator hos GitHub.
+    runs-on: ubuntu-latest
+
+    # VAD? Stegen, uppifrån och ner.
+    steps:
+      # Steg 1: Hämta koden till robotens tomma dator.
+      - uses: actions/checkout@v7
+
+      # Steg 2: Säg hej och visa branchens namn.
+      - name: Säg hej
+        # Lägg branchnamnet i en "låda" (säkert, blir bara text).
+        env:
+          BRANCH: ${{ github.head_ref }}
+        # Skriv ut texten. $BRANCH = innehållet i lådan.
+        run: echo "Hej från GitHub! Jag kör på branchen $BRANCH"
+
+      # Steg 3: Visa alla filer som roboten ser.
+      - run: ls -la
