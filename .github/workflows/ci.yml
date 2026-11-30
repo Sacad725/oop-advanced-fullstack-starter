@@ -1,0 +1,130 @@
+# Robotens namn. Syns på GitHub vid din PR.
+# En fil för både backend och frontend, plus en "sammanfattning" (ci-ok).
+name: CI
+
+# NÄR? Vakna vid VARJE Pull Request.
+# (Inga "paths" här. Vi väljer i stället vilka JOBB som körs, längre ner.)
+on: [pull_request]
+
+# SÄKERHET: roboten får bara LÄSA, inte ändra något.
+permissions:
+  # Läsa koden.
+  contents: read
+  # Läsa vilka filer PR:en ändrar (behövs i jobbet "changes").
+  pull-requests: read
+
+# Bara EN körning åt gången per branch. Ny push? Avbryt den gamla.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------
+  # Jobb 1: Vilka mappar har ändrats?
+  # ---------------------------------------------------------------
+  changes:
+    runs-on: ubuntu-latest
+    # Svaren som andra jobb får läsa: "true" eller "false".
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      # En färdig action som kollar vilka filer PR:en ändrar.
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          # backend = true om något av detta har ändrats.
+          # frontend = true om något av detta har ändrats.
+          filters: |
+            backend:
+              - "backend/**"
+              - ".github/workflows/ci.yml"
+            frontend:
+              - "frontend/**"
+              - ".github/workflows/ci.yml"
+
+  # ---------------------------------------------------------------
+  # Jobb 2: Backend (.NET). Körs BARA om backend har ändrats.
+  # ---------------------------------------------------------------
+  backend:
+    # Vänta på jobbet "changes" först.
+    needs: changes
+    # Kör bara om svaret var "true". Annars: överhoppat (skipped).
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    # Alla "run"-kommandon körs i mappen backend.
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      # Hämta koden.
+      - uses: actions/checkout@v7
+      # Installera .NET 10.
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      # Ladda ner paketen.
+      - run: dotnet restore
+      # Kolla formateringen. Fixa på din dator med: dotnet format
+      - name: Check formatting
+        run: dotnet format --verify-no-changes --no-restore
+      # Bygg koden.
+      - run: dotnet build --no-restore
+      # Kör testerna.
+      - run: dotnet test --no-build
+
+  # ---------------------------------------------------------------
+  # Jobb 3: Frontend (React). Körs BARA om frontend har ändrats.
+  # ---------------------------------------------------------------
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    # Alla "run"-kommandon körs i mappen frontend.
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      # Hämta koden.
+      - uses: actions/checkout@v7
+      # Installera Node 22 och spara paketen till nästa gång (cache).
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # Installera EXAKT det som står i package-lock.json.
+      - run: npm ci
+      # Leta efter kodfel.
+      - run: npm run lint
+      # Kolla formateringen. Fixa på din dator med: npm run format
+      - run: npm run format:check
+      # Kör testerna.
+      - run: npm test
+      # Bygg appen.
+      - run: npm run build
+
+  # ---------------------------------------------------------------
+  # Jobb 4: Sammanfattning. Körs ALLTID.
+  # Det här är den ENDA kontrollen som main kräver.
+  # ---------------------------------------------------------------
+  ci-ok:
+    # Vänta på alla andra jobb.
+    needs: [changes, backend, frontend]
+    # always() = kör ÄVEN om något jobb blev rött eller överhoppat.
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kolla resultatet av alla jobb
+        env:
+          # Till exempel: "success success skipped"
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Resultat: $RESULTS"
+          # Rött eller avbrutet någonstans? Då blir ci-ok också rött.
+          if echo "$RESULTS" | grep -qE "failure|cancelled"; then
+            echo "Något jobb misslyckades."
+            exit 1
+          fi
+          # Annars: allt är grönt eller överhoppat (skipped).
+          echo "Allt är okej!"
